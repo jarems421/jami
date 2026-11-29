@@ -10,12 +10,12 @@ service firebase.storage {
     }
 
     function isAllowedNotebookFile() {
-      return request.resource.size < 20 * 1024 * 1024 &&
+      return request.resource.size < 100 * 1024 * 1024 &&
         request.resource.contentType.matches('(application/pdf|image/jpeg|image/png|image/webp)');
     }
 
     function isAllowedSourceFile() {
-      return request.resource.size < 20 * 1024 * 1024 &&
+      return request.resource.size < 100 * 1024 * 1024 &&
         request.resource.contentType.matches(
           '(application/pdf|image/jpeg|image/png|image/webp|application/vnd.openxmlformats-officedocument.wordprocessingml.document|application/vnd.openxmlformats-officedocument.presentationml.presentation|text/plain)'
         );

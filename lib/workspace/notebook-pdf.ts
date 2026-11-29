@@ -1,5 +1,5 @@
 export const MAX_NOTEBOOK_PDF_PAGES = 200;
-export const MAX_NOTEBOOK_FILE_SIZE = 20 * 1024 * 1024;
+export const MAX_NOTEBOOK_FILE_SIZE = 100 * 1024 * 1024;
 // A single RGBA canvas at this ceiling uses roughly 24 MiB. This avoids the
 // 30-100 MiB canvases that high zoom + Retina DPR could allocate on iPad.
 export const MAX_NOTEBOOK_PDF_CANVAS_PIXELS = 6_000_000;

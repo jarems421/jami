@@ -38,7 +38,7 @@ export function validateNotebookUploadFile(file: File) {
     throw new Error("Upload a PDF, JPEG, PNG, or WebP file.");
   }
   if (file.size >= MAX_NOTEBOOK_FILE_SIZE) {
-    throw new Error("Notebook files must be under 20 MB.");
+    throw new Error("Notebook files must be under 100 MB.");
   }
 }
 
@@ -148,7 +148,7 @@ export async function getNotebookFileBytes(storagePath: string) {
     }
     const bytes = await response.arrayBuffer();
     if (bytes.byteLength >= MAX_NOTEBOOK_FILE_SIZE) {
-      throw new Error("Notebook files must be under 20 MB.");
+      throw new Error("Notebook files must be under 100 MB.");
     }
     return new Uint8Array(bytes);
   } catch (error) {

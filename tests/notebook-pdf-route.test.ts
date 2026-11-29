@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { MAX_NOTEBOOK_FILE_SIZE } from "@/lib/workspace/notebook-pdf";
 
 const mocks = vi.hoisted(() => ({
   verifyIdToken: vi.fn(),
@@ -119,7 +120,7 @@ describe("notebook file proxy route", () => {
     expect(mocks.download).not.toHaveBeenCalled();
 
     mocks.getMetadata.mockResolvedValueOnce([
-      { size: String(20 * 1024 * 1024), contentType: "application/pdf" },
+      { size: String(MAX_NOTEBOOK_FILE_SIZE), contentType: "application/pdf" },
     ]);
     expect(
       (await getNotebookFile(request(ownedPath, "token"))).status
@@ -129,7 +130,7 @@ describe("notebook file proxy route", () => {
     mocks.getMetadata.mockResolvedValueOnce([
       { size: "4", contentType: "application/pdf" },
     ]);
-    mocks.download.mockResolvedValueOnce([Buffer.alloc(20 * 1024 * 1024)]);
+    mocks.download.mockResolvedValueOnce([Buffer.alloc(MAX_NOTEBOOK_FILE_SIZE)]);
     expect(
       (await getNotebookFile(request(ownedPath, "token"))).status
     ).toBe(413);

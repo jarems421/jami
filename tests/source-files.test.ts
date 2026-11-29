@@ -54,6 +54,6 @@ describe("Library source files", () => {
         type: "application/pdf",
         size: MAX_SOURCE_FILE_SIZE,
       })
-    ).toThrow("under 20 MB");
+    ).toThrow("under 100 MB");
   });
 });

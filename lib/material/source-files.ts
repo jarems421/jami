@@ -1,4 +1,4 @@
-export const MAX_SOURCE_FILE_SIZE = 20 * 1024 * 1024;
+export const MAX_SOURCE_FILE_SIZE = 100 * 1024 * 1024;
 
 export const SOURCE_FILE_MIME_TYPES = [
   "application/pdf",
@@ -100,6 +100,6 @@ export function validateSourceFile(input: { type: string; size: number }) {
     throw new Error("Choose a file that is not empty.");
   }
   if (input.size >= MAX_SOURCE_FILE_SIZE) {
-    throw new Error("Source files must be under 20 MB.");
+    throw new Error("Source files must be under 100 MB.");
   }
 }

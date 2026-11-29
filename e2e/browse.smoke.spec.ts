@@ -163,7 +163,7 @@ test("Cards lists seeded cards and searches their fronts", async ({ page }) => {
   await expect(page.getByText(E2E_CARDS[1].front)).toHaveCount(0);
 
   await page.getByRole("button", { name: "From notes or file" }).click();
-  await expect(page.getByText(/PDF, PowerPoint, Word, text or image under 20 MB/)).toBeVisible();
+  await expect(page.getByText(/PDF, PowerPoint, Word, text or image under 100 MB/)).toBeVisible();
   // How much of the material becomes cards is a choice of coverage, not a count.
   const coverage = page.getByRole("radiogroup", { name: "Coverage" });
   await expect(coverage.getByRole("radio", { name: /^Key points/ })).toBeVisible();

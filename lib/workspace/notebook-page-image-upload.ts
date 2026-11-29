@@ -18,7 +18,7 @@ export const NOTEBOOK_PAGE_IMAGE_TYPES = [
 ] as const;
 
 /**
- * Under the 20 MB the Storage rules enforce, with room to spare. A page image
+ * Under the 100 MB the Storage rules enforce, with room to spare. A page image
  * is rendered at most 900 coordinate units wide, so anything near the ceiling
  * is a photo that has not been resized rather than detail anyone will see.
  */

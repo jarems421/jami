@@ -161,7 +161,7 @@ function UploadRow({ upload, onUpload }: { upload: NotebookSheetUpload | null; o
             {progress !== null ? `Uploading… ${progress}%` : "Upload a PDF or picture"}
           </span>
           <span className="block text-2xs leading-4 text-text-muted">
-            Up to 20 MB. It is added to this folder’s sources too.
+            Up to 100 MB. It is added to this folder’s sources too.
           </span>
         </span>
       </button>
