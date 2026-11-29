@@ -5,6 +5,7 @@ import type { SourceTextPage } from "@/lib/ai/source-chunking";
 import { fetchPublicSourceText } from "@/lib/ai/source-ingestion";
 import { parseSectionMarker, type SourcePageKind } from "@/lib/ai/source-outline";
 import type { Source } from "@/lib/material/sources";
+import { loadServerPdfJs } from "@/lib/pdf/server-pdfjs";
 import { getSourceFileKind, MAX_SOURCE_FILE_SIZE } from "@/lib/material/source-files";
 
 /**
@@ -121,7 +122,7 @@ export function buildPdfPageText(items: readonly PdfTextItem[]) {
 }
 
 export async function extractPdfPages(bytes: Buffer, options: { toleratePageErrors?: boolean } = {}) {
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const pdfjs = await loadServerPdfJs();
   const loadingTask = pdfjs.getDocument({
     data: new Uint8Array(bytes),
     useSystemFonts: true,

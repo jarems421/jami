@@ -209,7 +209,9 @@ describe("when a source's index is searched or rebuilt", () => {
     expect(sourceIndexNeedsRebuild({}, now)).toBe(true);
     expect(sourceIndexNeedsRebuild({ indexStatus: "ready" }, now)).toBe(true);
     expect(sourceIndexNeedsRebuild({ indexStatus: "ready", indexVersion: 2 }, now)).toBe(false);
-    expect(sourceIndexNeedsRebuild({ indexStatus: "failed", indexVersion: 2 }, now)).toBe(false);
+    expect(sourceIndexNeedsRebuild({ indexStatus: "failed", indexVersion: 2, indexUpdatedAt: Date.UTC(2026, 11, 1) }, now)).toBe(false);
+    // Failed while the server could not open PDFs: tried once more.
+    expect(sourceIndexNeedsRebuild({ indexStatus: "failed", indexVersion: 2, indexUpdatedAt: Date.UTC(2026, 10, 20) }, now)).toBe(true);
     expect(sourceIndexNeedsRebuild({ indexStatus: "processing", indexUpdatedAt: now - 60_000 }, now)).toBe(false);
     expect(sourceIndexNeedsRebuild({ indexStatus: "processing", indexUpdatedAt: now - 60 * 60_000 }, now)).toBe(true);
   });

@@ -211,7 +211,7 @@ export async function generateSourceCardBatch(input: {
     const uniqueLocations = [...new Set(unreviewed.values())];
     const locations = uniqueLocations.slice(0, 8).join(", ");
     const more = uniqueLocations.length > 8 ? ` and ${uniqueLocations.length - 8} more` : "";
-    warnings.push({ id: "review-unavailable", message: `Jami couldn’t finish checking ${locations}${more}. These parts may be missing cards. Try those sections again for fuller coverage.` });
+    warnings.push({ id: "review-unavailable", message: `Jami couldn’t finish checking ${locations}${more}. These parts may be missing cards. Ask Jami below to go through them again.` });
   }
   const checkedCards = [...cards.filter(({ passageId }) => !rechecked.has(passageId)), ...recovered];
   const batch = finishSourceCardBatch(checkedCards, sections.flat(), maxCards);

@@ -3,6 +3,7 @@ import "server-only";
 import { createCanvas } from "@napi-rs/canvas";
 import sharp from "sharp";
 import type { NotebookFile, NotebookPage } from "@/lib/workspace/notebooks";
+import { drawablePdfSource, loadPdfJsForDrawing } from "@/services/ai/pdf-drawing.server";
 import { getAdminStorageBucket } from "@/services/firebase/admin";
 
 /**
@@ -20,12 +21,8 @@ export const NOTEBOOK_RENDER_PAGE_HEIGHT = 1_550;
 export const MAX_RENDERED_PDF_PAGES = 40;
 
 export async function renderPdfPages(bytes: Buffer, requestedPages?: readonly number[], options: { toleratePageErrors?: boolean } = {}) {
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const task = pdfjs.getDocument({
-    data: new Uint8Array(bytes),
-    useSystemFonts: true,
-    disableFontFace: false,
-  });
+  const pdfjs = await loadPdfJsForDrawing();
+  const task = pdfjs.getDocument(drawablePdfSource(bytes));
   const document = await task.promise;
   const pages = requestedPages?.length
     ? Array.from(new Set(requestedPages.filter((page) => page >= 0 && page < document.numPages)))

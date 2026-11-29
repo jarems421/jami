@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 import type { AiContentPart } from "@/lib/ai/content-parts";
 import { downscale, encodePng, toRgb } from "@/lib/evaluation/pdf-page-image";
+import { loadServerPdfJs } from "@/lib/pdf/server-pdfjs";
 
 /**
  * Scanned pages, loaded and turned into something a marker can look at.
@@ -87,7 +88,7 @@ export async function loadScannedPages(
   const factor = options.downscaleBy ?? 2;
   const maxImages = options.maxImages ?? 4;
 
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const pdfjs = await loadServerPdfJs();
   const task = pdfjs.getDocument({ data: new Uint8Array(readFileSync(file)) });
   const document = await task.promise;
   const parts: AiContentPart[] = [];

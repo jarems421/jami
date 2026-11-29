@@ -9,7 +9,9 @@ import {
 } from "@/lib/ai/source-extraction";
 import { detectSourceOutline } from "@/lib/ai/source-outline";
 import type { Source } from "@/lib/material/sources";
+import { loadServerPdfJs } from "@/lib/pdf/server-pdfjs";
 import { renderPdfPages } from "@/services/ai/notebook-page-render.server";
+import { drawablePdfSource } from "@/services/ai/pdf-drawing.server";
 
 it("renders a PDF with a clipped vector region on the first page", async () => {
   const document = new PDFDocument({ size: [160, 120] });
@@ -25,6 +27,17 @@ it("renders a PDF with a clipped vector region on the first page", async () => {
   expect(pages).toHaveLength(1);
   expect(pages[0]).toMatchObject({ pageIndex: 0, width: 320, height: 240 });
   expect(pages[0].bytes.subarray(1, 4).toString()).toBe("PNG");
+});
+
+it("loads pdf.js with its worker in place, which is what lets a production bundle open a PDF", async () => {
+  await loadServerPdfJs();
+  expect((globalThis as { pdfjsWorker?: { WorkerMessageHandler?: unknown } }).pdfjsWorker?.WorkerMessageHandler).toBeDefined();
+});
+
+it("draws PDF glyphs from their outlines rather than from font faces the server lacks", () => {
+  const source = drawablePdfSource(Buffer.from("pdf"));
+  expect(source).not.toHaveProperty("disableFontFace");
+  expect(source.CanvasFactory).toBeDefined();
 });
 
 function fileSource(fileType: string): Source {

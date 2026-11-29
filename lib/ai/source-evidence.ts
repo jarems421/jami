@@ -50,8 +50,17 @@ export function sourceIndexNeedsRebuild(source: IndexedSourceState, now = Date.n
   if (source.indexStatus === "processing") {
     return now - (source.indexUpdatedAt ?? 0) > STALLED_INDEX_MS;
   }
+  if (source.indexStatus === "failed" && (source.indexUpdatedAt ?? 0) < PDF_OPEN_FIXED_AT) return true;
   return (source.indexVersion ?? 1) < SOURCE_INDEX_VERSION;
 }
+
+/**
+ * Until 29 Nov 2026 the server could not open any PDF in production (pdf.js
+ * was bundled without its worker), so every PDF source's index failed and,
+ * being recorded as tried, was never built. A failure from before then gets
+ * one more try; one after it is a real failure and is left alone.
+ */
+const PDF_OPEN_FIXED_AT = Date.UTC(2026, 10, 30);
 
 /** Characters of retrieved passages one question may carry, across every source. */
 export const TUTOR_EVIDENCE_CHARACTER_BUDGET = 48_000;

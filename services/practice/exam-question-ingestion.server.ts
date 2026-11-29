@@ -1,8 +1,7 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { join } from "node:path";
-import { createCanvas, DOMMatrix, ImageData, Path2D, type Canvas } from "@napi-rs/canvas";
+import { createCanvas, type Canvas } from "@napi-rs/canvas";
 import { generateAiText } from "@/lib/ai/provider-router";
 import { isOfficialExamBoardUrl, type ExamBoardId } from "@/lib/practice/exam-formats";
 import { getExamQuestionRights, isExamQuestionBoardEnabled, isExamQuestionSpecificationEnabled } from "@/lib/practice/exam-question-rights";
@@ -18,6 +17,7 @@ import {
   topicRulesFor,
 } from "@/lib/practice/exam-extraction-prompt";
 import { parseJsonObject } from "@/services/ai/practice-paper-generation.server";
+import { drawablePdfSource, loadPdfJsForDrawing } from "@/services/ai/pdf-drawing.server";
 import { getAdminDb, getAdminStorageBucket } from "@/services/firebase/admin";
 import { mergeAdjacentRegions, type PdfPageText, type QuestionRegion } from "@/lib/practice/exam-page-regions";
 import {
@@ -66,116 +66,10 @@ async function downloadPdf(board: ExamBoardId, url: string) {
   return { bytes, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
-/**
- * pdfjs, with its worker guaranteed to be in the same bundle.
- *
- * With no real worker available pdfjs falls back to a "fake worker" on the
- * main thread, which it sets up by dynamically importing its own worker
- * module. Webpack rewrites that import to a chunk path, and if nothing else in
- * the bundle references the worker the chunk is never emitted -- so the import
- * fails at runtime, in production only, with "Setting up fake worker failed:
- * Cannot find module .next/server/chunks/pdf.worker.mjs".
- *
- * Importing it here alongside the main module is what makes webpack emit it.
- */
-/**
- * The browser drawing types pdf.js expects to find on its own.
- *
- * pdf.js draws a glyph by building its outline as a `Path2D` and handing it to
- * `ctx.fill(path)`. It reaches for `Path2D` globally, because in a browser it
- * is simply there -- and in Node it is not, so every text-bearing page failed
- * with "Value is none of these types `String`, `Path`" from the canvas
- * binding, which was being handed something that was not its own Path2D.
- *
- * The renderer had never run before this: extraction and rendering are
- * separate stages, and every ingestion attempted so far was a dry run, which
- * stops after extraction. So the whole feature could reach "23 questions
- * published" and still have no way to produce a single question image.
- *
- * `??=` so a real DOM, if one is ever present, keeps its own implementations.
- */
-function installCanvasGlobals() {
-  const globals = globalThis as Record<string, unknown>;
-  globals.Path2D ??= Path2D;
-  globals.DOMMatrix ??= DOMMatrix;
-  globals.ImageData ??= ImageData;
-}
-
-async function loadPdfJs() {
-  installCanvasGlobals();
-  const [pdfjs] = await Promise.all([
-    import("pdfjs-dist/legacy/build/pdf.mjs"),
-    import("pdfjs-dist/legacy/build/pdf.worker.mjs").catch(() => null),
-  ]);
-  return pdfjs;
-}
-
-/**
- * Where pdf.js finds its image decoders.
- *
- * Pearson's papers draw their diagrams as JBIG2 images, and pdf.js decodes
- * those with a WebAssembly module it loads from `wasmUrl`. Without one it logs
- * "JBig2 failed to initialize", skips the image and carries on -- so every
- * Edexcel question rendered with its graphs and shapes silently missing. In
- * Node the URL is read with `fs`, so it is a directory path, and pdf.js insists
- * on the trailing slash whatever the platform's separator.
- *
- * Resolved from the working directory rather than the module, because webpack
- * bundles pdf.js and its own location is no guide to where the package is.
- */
-const PDF_WASM_URL = `${join(process.cwd(), "node_modules", "pdfjs-dist", "wasm")}/`;
-
-/**
- * Every canvas pdf.js makes, from the same binding this file draws with.
- *
- * pdf.js polyfills `Path2D` from its own `require("@napi-rs/canvas")` and this
- * file imports the package through the bundler, so the two can be different
- * classes of the same name. Whichever wins `globalThis`, the other side's
- * native `clip` is then handed a foreign object and throws "Value is none of
- * these types `String`, `Path`".
- *
- * Installing the globals above fixed the pages this file renders itself. It
- * could not fix a tiling pattern, which pdf.js renders into a canvas of its
- * own making: every map on AQA Geography 8035/3 threw, which failed the
- * paper's render stage, and all 24 of its extracted questions were lost
- * before the write. Handing pdf.js this factory leaves one binding in play.
- */
-class IngestionCanvasFactory {
-  create(width: number, height: number) {
-    if (width <= 0 || height <= 0) throw new Error("Invalid canvas size");
-    const canvas = createCanvas(Math.ceil(width), Math.ceil(height));
-    return { canvas, context: canvas.getContext("2d") };
-  }
-
-  reset(entry: { canvas: Canvas | null }, width: number, height: number) {
-    if (!entry.canvas) throw new Error("Canvas is not specified");
-    if (width <= 0 || height <= 0) throw new Error("Invalid canvas size");
-    entry.canvas.width = width;
-    entry.canvas.height = height;
-  }
-
-  destroy(entry: { canvas: Canvas | null; context: unknown }) {
-    if (!entry.canvas) throw new Error("Canvas is not specified");
-    entry.canvas.width = 0;
-    entry.canvas.height = 0;
-    entry.canvas = null;
-    entry.context = null;
-  }
-}
-
-function pdfSource(bytes: Buffer) {
-  return {
-    data: new Uint8Array(bytes),
-    useSystemFonts: true,
-    wasmUrl: PDF_WASM_URL,
-    CanvasFactory: IngestionCanvasFactory,
-  };
-}
-
 /** The text layer with positions, which is what decides question boundaries. */
 export async function readPageText(bytes: Buffer): Promise<PdfPageText[]> {
-  const pdfjs = await loadPdfJs();
-  const task = pdfjs.getDocument(pdfSource(bytes));
+  const pdfjs = await loadPdfJsForDrawing();
+  const task = pdfjs.getDocument(drawablePdfSource(bytes));
   const document = await task.promise;
   try {
     const pages: PdfPageText[] = [];
@@ -251,8 +145,8 @@ const SHEET_MIN_PAGE_RATIO = 0.2;
 export async function renderQuestionSheet(bytes: Buffer, regions: QuestionRegion[]) {
   const merged = mergeAdjacentRegions(regions);
   if (merged.length === 0) throw new Error("The question has no page region to render.");
-  const pdfjs = await loadPdfJs();
-  const task = pdfjs.getDocument(pdfSource(bytes));
+  const pdfjs = await loadPdfJsForDrawing();
+  const task = pdfjs.getDocument(drawablePdfSource(bytes));
   const document = await task.promise;
   try {
     const rendered = new Map<number, Canvas>();
@@ -362,8 +256,8 @@ export async function renderQuestionSheet(bytes: Buffer, regions: QuestionRegion
 }
 
 async function renderPage(bytes: Buffer, pageNumber: number) {
-  const pdfjs = await loadPdfJs();
-  const task = pdfjs.getDocument(pdfSource(bytes));
+  const pdfjs = await loadPdfJsForDrawing();
+  const task = pdfjs.getDocument(drawablePdfSource(bytes));
   const document = await task.promise;
   try {
     if (pageNumber < 1 || pageNumber > document.numPages) throw new Error("Question page is outside the PDF.");
