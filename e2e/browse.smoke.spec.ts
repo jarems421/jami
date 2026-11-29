@@ -280,14 +280,20 @@ test("notes creation keeps edits and inserts newly recovered cards in source ord
   await expect(page.getByText("Checking accuracy and coverage")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Review 65 drafts" })).toBeVisible();
   await expectCardCreatorFits(page, 390);
+  await expect(page.getByText(/^I made 65 cards\./)).toBeVisible();
   await page.getByText("Evidence from the source").first().click();
   await expect(page.getByText("Passage 1 · A concentration gradient drives diffusion.").first()).toBeVisible();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Card 1 back").fill("Particles move down their concentration gradient.");
-  await page.getByRole("button", { name: "Clear selection" }).click();
-  await page.getByRole("checkbox", { name: "Card 1", exact: true }).check();
-  const navigation = page.getByRole("navigation", { name: "Draft pages" });
-  for (let index = 0; index < 3; index += 1) await navigation.getByRole("button", { name: "Next" }).click();
-  await expect(navigation.getByText("Page 4 of 4")).toBeVisible();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Next card" }).click();
+  await expect(page.getByText("Card 2 of 65")).toBeVisible();
+  await page.getByRole("button", { name: "All cards" }).click();
+  await page.getByRole("button", { name: "Skip all" }).click();
+  await page.getByRole("checkbox", { name: "Keep card 1", exact: true }).check();
+  await page.getByRole("button", { name: "Open card 65" }).click();
+  await expect(page.getByText("Card 65 of 65")).toBeVisible();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByLabel("Card 65 back").fill("Edited last answer.");
   const request = page.getByLabel("Ask Jami for more cards");
   for (const width of [1440, 820, 390]) {
@@ -295,16 +301,22 @@ test("notes creation keeps edits and inserts newly recovered cards in source ord
     await expect(request).toBeVisible();
     await expectCardCreatorFits(page, width);
   }
+  await page.getByRole("button", { name: "Missed a section" }).click();
+  await expect(request).toHaveValue("You missed some cards on section ");
   await request.fill("Go back to the first slide");
-  await page.getByRole("button", { name: "Find more cards" }).click();
-  await expect(page.getByLabel("Card 65 back")).toHaveValue("Edited last answer.");
+  await page.getByRole("button", { name: "Send to Jami" }).click();
+  await expect(page.getByText("Go back to the first slide", { exact: true })).toBeVisible();
+  // The recovered card lands before it, and the viewer stays on the card being edited.
+  await expect(page.getByLabel("Card 66 back")).toHaveValue("Edited last answer.");
   await expect(page.getByRole("heading", { name: "Review 66 drafts" })).toBeVisible();
-  await expect(page.getByText("1 new draft added.")).toBeVisible();
+  await expect(page.getByText("I added 1 new card, in order with the rest.")).toBeVisible();
   expect(polled).toBeGreaterThan(0);
-  await page.getByRole("button", { name: "Go to new drafts" }).click();
-  await expect(page.getByLabel("Card 1 front")).toHaveValue(recovered.front);
-  await expect(page.getByLabel("Card 2 back")).toHaveValue("Particles move down their concentration gradient.");
-  await page.getByRole("button", { name: "Add selected cards" }).click();
+  await page.getByRole("button", { name: "Show the new cards" }).click();
+  await expect(page.getByText("Card 1 of 66")).toBeVisible();
+  await expect(page.getByText(recovered.front)).toBeVisible();
+  await page.getByRole("button", { name: "Next card" }).click();
+  await expect(page.getByText("Particles move down their concentration gradient.")).toBeVisible();
+  await page.getByRole("button", { name: "Add 2 cards" }).click();
   await expect(page.getByText("Added 2 cards.", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
