@@ -185,6 +185,43 @@ describe("source flashcard generation", () => {
     expect(result?.warnings).toEqual([]);
   });
 
+  it("reads a PDF too large to send whole page by page, pages without text first", async () => {
+    const large = Buffer.alloc(37 * 1024 * 1024);
+    const textPages = Array.from({ length: 20 }, (_, index) => index + 1).filter((page) => page !== 7 && page !== 12);
+    extractPdf.mockResolvedValue({
+      pages: textPages.map((pageNumber) => ({ pageNumber, text: passages[pageNumber % passages.length].text })),
+      pageCount: 20, truncated: false,
+    });
+    readPages.mockImplementation(async (_bytes, pages: number[]) => ({ checked: pages, passages: [] }));
+    generate.mockImplementation(async ({ role, request }) => {
+      const { passages: section, items } = JSON.parse(request.contents[0].parts[0].text.split("\n\n").at(-1));
+      return JSON.stringify(role === "worker" ? { items: section.map((p: SourceCardPassage) => draft(p)) } : {
+        checkedPassageIds: section.map(({ id }: SourceCardPassage) => id), omit: [],
+        keep: items.map(({ id }: { id: string }) => id), drop: [], revise: [], add: [],
+      });
+    });
+    const result = await generateSourceCardBatch({
+      source: { fileType: "application/pdf", storagePath: "fixture.pdf" } as Source,
+      loadFile: async () => large, coverage: "standard", maxCards: null, update: async () => true,
+    });
+    expect(readVisuals).not.toHaveBeenCalled();
+    expect(readPages.mock.calls.map(([, pages]) => pages).slice(0, 2)).toEqual([[1], [7, 12, 2, 3]]);
+    expect(readPages.mock.calls.flatMap(([, pages]) => pages).sort((a, b) => a - b))
+      .toEqual(Array.from({ length: 20 }, (_, index) => index + 1));
+    expect(result?.warnings).toEqual([]);
+  });
+
+  it("keeps the selectable text of a PDF too large to send whole when its page count is unknown", async () => {
+    extract.mockResolvedValue(null);
+    extractPdf.mockRejectedValue(new Error("PDF could not be opened"));
+    const result = generateSourceCardBatch({
+      source: { fileType: "application/pdf", storagePath: "fixture.pdf" } as Source,
+      loadFile: async () => Buffer.alloc(37 * 1024 * 1024), coverage: "standard", maxCards: null, update: async () => true,
+    });
+    await expect(result).rejects.toThrow("source_card_no_readable_material");
+    expect(readVisuals).not.toHaveBeenCalled();
+  });
+
   it("does not invent missing page numbers when the PDF count is unavailable", async () => {
     extractPdf.mockRejectedValue(new Error("PDF could not be opened"));
     const first = { ...passages[0], id: "v1", location: "Page 1", pageNumber: 1, visual: true };

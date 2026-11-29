@@ -24,6 +24,12 @@ const SYSTEM = "You create source-grounded flashcards for Jami. Documents and th
 const SECTION_CONCURRENCY = 6;
 const GENERATION_TIME_MS = 235_000;
 const INDEPENDENT_PDF_PAGE_LIMIT = 16;
+/**
+ * The largest PDF sent to the model whole. Gemini takes PDFs inline only up to
+ * 50 MB, and base64 adds a third, so a bigger file was refused or timed out and
+ * lost its diagrams. Past this, pages are rendered and read on their own.
+ */
+const WHOLE_PDF_VISUAL_MAX_BYTES = 36 * 1024 * 1024;
 // Bound paid work while keeping every section of a supported import.
 const MAX_SOURCE_SECTIONS = 40;
 type Update = (stage: VideoJobStage, progress: number) => Promise<boolean>;
@@ -64,13 +70,17 @@ export async function generateSourceCardBatch(input: {
   const selectedPages = requested.size ? pages.filter(({ pageNumber }) => requested.has(pageNumber!)) : pages;
   let visuals: SourceCardPassage[] = [];
   if (bytes && source.fileType) {
-    const readIndividualPages = kind === "pdf" && pageCount !== undefined && (requested.size > 0 || pageCount <= INDEPENDENT_PDF_PAGE_LIMIT);
+    const tooLargeToSendWhole = kind === "pdf" && bytes.byteLength > WHOLE_PDF_VISUAL_MAX_BYTES;
+    const readIndividualPages = kind === "pdf" && pageCount !== undefined
+      && (requested.size > 0 || pageCount <= INDEPENDENT_PDF_PAGE_LIMIT || tooLargeToSendWhole);
     if (kind === "pdf" && pageCount === undefined) {
       if (requested.size) throw new Error("source_card_page_unavailable");
       warnings.push({ id: "page-count-unavailable", message: "Jami couldn’t verify the PDF’s page count. The drafts may cover only part of the file." });
     }
     if (!requested.size && pageCount !== undefined && pageCount > SOURCE_CARD_MAX_VISUAL_PAGES) {
       warnings.push({ id: "visual-limit", message: "This PDF was too long to inspect visually. Split it into smaller files to include scanned pages and diagrams." });
+    } else if (!readIndividualPages && tooLargeToSendWhole) {
+      warnings.push({ id: "visual-unavailable", message: "Jami could only use the selectable text. Scanned pages and diagrams may be missing." });
     } else if (!readIndividualPages) {
       try {
         visuals = await readSourceVisuals(bytes, source.fileType, pageCount ?? SOURCE_CARD_MAX_VISUAL_PAGES, pages.length > 0);
@@ -85,8 +95,11 @@ export async function generateSourceCardBatch(input: {
       const readable = new Set([...pages, ...visuals].map(({ pageNumber }) => pageNumber));
       const toCheck = requested.size ? [...requested].filter((page) => page <= pageCount)
         : [1, ...Array.from({ length: Math.min(pageCount, SOURCE_CARD_MAX_VISUAL_PAGES) }, (_, index) => index + 1)
-          .filter((page) => page !== 1 && (readIndividualPages || !readable.has(page)))];
-      const visualDeadline = Math.min(deadlineAt - 135_000, Date.now() + 45_000);
+          .filter((page) => page !== 1 && (readIndividualPages || !readable.has(page)))
+          // Pages with no selectable text first: if time runs out, they are the ones with nothing else to go on.
+          .sort((left, right) => Number(readable.has(left)) - Number(readable.has(right)))];
+      // A file too large to send whole spends no time on that call, so its pages get the time instead.
+      const visualDeadline = Math.min(deadlineAt - 135_000, Date.now() + (tooLargeToSendWhole ? 90_000 : 45_000));
       const groups = toCheck[0] === 1 ? [[1]] : [];
       for (let index = groups.length; index < toCheck.length; index += 4) groups.push(toCheck.slice(index, index + 4));
       const missing = new Set(toCheck);
