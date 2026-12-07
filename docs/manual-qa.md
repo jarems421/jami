@@ -128,6 +128,9 @@ scroll sideways.** Long equations must scroll inside their own box.
    card and as a card per label (see [`image-occlusion.md`](image-occlusion.md)).
 4. Import an Anki package with images, and make cards from a video. Nothing the
    AI drafts joins a deck until it is accepted.
+5. On a deck's page and on Cards, each card shows its Topics. Select cards on a
+   deck's page and move them to another deck: they leave this deck and appear
+   in the other, with their review history.
 
 ## 4. Practice and generated papers
 

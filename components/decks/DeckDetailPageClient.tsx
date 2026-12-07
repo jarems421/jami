@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { useCardBulkActions } from "@/hooks/useCardBulkActions";
 import { useCardEditing } from "@/hooks/useCardEditing";
 import { useFeedback } from "@/hooks/useFeedback";
 import { useParams } from "next/navigation";
@@ -15,25 +23,22 @@ import { mergeSavedDiagramCards } from "@/lib/study/image-occlusion";
 import { useUser } from "@/components/providers/UserProvider";
 import type { Deck } from "@/lib/study/decks";
 import AppPage from "@/components/layout/AppPage";
+import CardBulkActions from "@/components/cards/CardBulkActions";
+import CardTile from "@/components/cards/CardTile";
 import CardCreationPanel from "@/components/decks/CardCreationPanel";
-import CardActionsMenu from "@/components/decks/CardActionsMenu";
-import CardFaceSummary from "@/components/decks/CardFaceSummary";
 import DeckDiagramsSection from "@/components/decks/diagram/DeckDiagramsSection";
 import DiagramMixUpsSection from "@/components/decks/diagram/DiagramMixUpsSection";
 import DiagramEditorDialog, {
   type DiagramEditorStart,
 } from "@/components/decks/diagram/DiagramEditorDialog";
-import BulkTopicToolbar from "@/components/topics/BulkTopicToolbar";
-import { getBulkTopicCapacity } from "@/lib/material/topic-management";
 import CardPreviewDialog from "@/components/decks/CardPreviewDialog";
 import CardEditorDialog from "@/components/decks/CardEditorDialog";
 import DeckCoverIcon from "@/components/decks/DeckCoverIcon";
-import { useMultiSelect } from "@/hooks/useMultiSelect";
 import { Button, Card as SurfaceCard, ConfirmDialog, EmptyState, FeedbackBanner, Input, Skeleton } from "@/components/ui";
-import { getDeckById } from "@/services/study/decks";
-import { getCardsForDeck, setCardTopicsInBulk } from "@/services/study/cards";
+import { getDeckById, getDecks } from "@/services/study/decks";
+import { getCardsForDeck } from "@/services/study/cards";
 import { getActiveTopics } from "@/services/study/topics";
-import { MAX_LINKED_TOPICS, type Topic } from "@/lib/material/topics";
+import type { Topic } from "@/lib/material/topics";
 import { getDeckStudyHref } from "@/lib/app/routes";
 import {
   downloadTextFile,
@@ -47,6 +52,8 @@ export default function DeckDetailPageClient() {
   const { user } = useUser();
 
   const [deck, setDeck] = useState<Deck | null>(null);
+  // Every deck, so cards can be moved from this one to another.
+  const [decks, setDecks] = useState<Deck[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [loadingCards, setLoadingCards] = useState(false);
@@ -60,8 +67,7 @@ export default function DeckDetailPageClient() {
   const [diagramStart, setDiagramStart] = useState<DiagramEditorStart | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
-  const [bulkTopicIds, setBulkTopicIds] = useState<string[]>([]);
-  const [applyingBulkTopics, setApplyingBulkTopics] = useState(false);
+  const [bulkTopicResetKey, setBulkTopicResetKey] = useState(0);
   // Editing, previewing and deleting one card at a time, the same way as the
   // Cards page: the editor floats above the page and keeps its own errors.
   const editingFeedback = useMemo(
@@ -105,7 +111,7 @@ export default function DeckDetailPageClient() {
           return;
         }
 
-        const [deckCards, nextTopics] = await Promise.all([
+        const [deckCards, nextTopics, allDecks] = await Promise.all([
           getCardsForDeck(user.uid, deckId),
           getActiveTopics(user.uid).catch((error) => {
             console.error("Failed to load Topics for the deck editor.", error);
@@ -113,6 +119,11 @@ export default function DeckDetailPageClient() {
               "Topics are temporarily unavailable. The deck and its cards are still shown."
             );
             return [];
+          }),
+          // Only needed to move cards out, so a failure leaves nowhere to move to.
+          getDecks(user.uid).catch((error) => {
+            console.error("Failed to load decks to move cards into.", error);
+            return [ownedDeck];
           }),
         ]);
 
@@ -124,6 +135,7 @@ export default function DeckDetailPageClient() {
         nextCards.sort((left, right) => right.createdAt - left.createdAt);
 
         setDeck(ownedDeck);
+        setDecks(allDecks);
         setCards(nextCards);
         setTopics(nextTopics);
       } catch (error) {
@@ -166,7 +178,7 @@ export default function DeckDetailPageClient() {
 
     if (meta.selectCreated) {
       setSelectedCardIds(createdCards.map((card) => card.id));
-      setBulkTopicIds([]);
+      setBulkTopicResetKey((current) => current + 1);
     }
   };
 
@@ -216,26 +228,30 @@ export default function DeckDetailPageClient() {
     );
   }, [cards, searchTerm, topicsById]);
   const visibleCardIds = useMemo(() => filteredCards.map((card) => card.id), [filteredCards]);
-  const {
-    selectedIdSet: selectedCardIdSet,
-    selectVisible: selectVisibleCards,
-    clearSelection,
-    handleCheckboxClick,
-  } = useMultiSelect({
-    visibleIds: visibleCardIds,
-    selectedIds: selectedCardIds,
-    setSelectedIds: setSelectedCardIds,
-    disabled: false,
-  });
-  const duplicateCounts = useMemo(() => getCardContentDuplicateCounts(cards), [cards]);
-  const selectedCards = useMemo(() => {
-    const selected = new Set(selectedCardIds);
-    return cards.filter((card) => selected.has(card.id));
-  }, [cards, selectedCardIds]);
-  const bulkTopicCapacity = useMemo(
-    () => getBulkTopicCapacity(selectedCards),
-    [selectedCards]
+  // A card moved to another deck leaves this page.
+  const setCardsInThisDeck = useCallback<Dispatch<SetStateAction<Card[]>>>(
+    (action) =>
+      setCards((current) =>
+        (typeof action === "function" ? action(current) : action).filter(
+          (card) => card.deckId === deckId
+        )
+      ),
+    [deckId]
   );
+  const bulk = useCardBulkActions({
+    cards,
+    setCards: setCardsInThisDeck,
+    visibleCardIds,
+    selectedCardIds,
+    setSelectedCardIds,
+    topicSelectionResetKey: bulkTopicResetKey,
+    feedback: editingFeedback,
+  });
+  const otherDecks = useMemo(
+    () => decks.filter((candidate) => candidate.id !== deckId),
+    [deckId, decks]
+  );
+  const duplicateCounts = useMemo(() => getCardContentDuplicateCounts(cards), [cards]);
   const previewCard = editing.preview.card;
   const editingCard = editing.card;
   const pendingDeleteId = editing.deletion.pendingCardId;
@@ -243,57 +259,6 @@ export default function DeckDetailPageClient() {
     () => Object.fromEntries(topics.map((topic) => [topic.id, topic.name])),
     [topics]
   );
-
-  const handleAddTopicsToSelectedCards = async () => {
-    if (selectedCardIds.length === 0 || bulkTopicIds.length === 0) {
-      showError("Select cards and choose at least one Topic first.");
-      return;
-    }
-
-    const overLimitCard = selectedCards.find((card) => {
-      const current = card.topicIds ?? [];
-      const additions = bulkTopicIds.filter((topicId) => !current.includes(topicId));
-      return current.length + additions.length > MAX_LINKED_TOPICS;
-    });
-    if (overLimitCard) {
-      showError("One or more selected cards already has five Topics. Reduce its Topics before adding more.");
-      return;
-    }
-    const cardsToUpdate = selectedCards.map((card) => ({
-      id: card.id,
-      topicIds: Array.from(new Set([...(card.topicIds ?? []), ...bulkTopicIds])),
-    }));
-
-    setApplyingBulkTopics(true);
-    clearFeedback();
-
-    try {
-      await setCardTopicsInBulk(cardsToUpdate);
-
-      const topicIdsByCardId = new Map(
-        cardsToUpdate.map((card) => [card.id, card.topicIds])
-      );
-      setCards((prev) =>
-        prev.map((card) =>
-          topicIdsByCardId.has(card.id)
-            ? {
-                ...card,
-                topicIds: topicIdsByCardId.get(card.id) ?? card.topicIds,
-                tags: [],
-              }
-            : card
-        )
-      );
-      setBulkTopicIds([]);
-      setSelectedCardIds([]);
-      success(`Added Topics to ${cardsToUpdate.length} card${cardsToUpdate.length === 1 ? "" : "s"}.`);
-    } catch (error) {
-      console.error(error);
-      showError("Failed to add Topics to the selected cards.");
-    } finally {
-      setApplyingBulkTopics(false);
-    }
-  };
 
   return (
     <AppPage
@@ -465,19 +430,13 @@ export default function DeckDetailPageClient() {
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
           />
-          <BulkTopicToolbar
+          <CardBulkActions
             userId={user.uid}
-            selectedCount={selectedCardIds.length}
             visibleCount={filteredCards.length}
-            topicIds={bulkTopicIds}
+            decks={otherDecks}
             topics={topics}
-            maxTopicsToAdd={bulkTopicCapacity}
-            disabled={applyingBulkTopics}
-            onSelectAll={selectVisibleCards}
-            onTopicIdsChange={setBulkTopicIds}
             onTopicsChange={setTopics}
-            onApply={() => void handleAddTopicsToSelectedCards()}
-            onClearSelection={clearSelection}
+            bulk={bulk}
           />
 
           <DeckDiagramsSection
@@ -497,46 +456,17 @@ export default function DeckDetailPageClient() {
           ) : (
             <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {filteredCards.map((card) => (
-                <section
+                <CardTile
                   key={card.id}
-                  className={`app-panel min-h-[8.5rem] min-w-0 overflow-visible p-3 transition duration-fast has-[details[open]]:z-40 ${
-                    selectedCardIdSet.has(card.id) ? "ring-2 ring-accent/35" : ""
-                  }`}
-                >
-                  <div className="flex h-full min-w-0 flex-col">
-                    <div className="flex items-start gap-3">
-                      <div className="min-w-0 flex-1">
-                        <CardFaceSummary
-                          front={card.front}
-                          back={card.back}
-                          frontImage={card.frontImage}
-                          backImage={card.backImage}
-                          occlusion={card.occlusion}
-                          onPreview={() => editing.preview.open(card.id)}
-                        />
-                      </div>
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        <label className="flex h-10 w-8 cursor-pointer items-center justify-center" title="Select card">
-                          <span className="sr-only">Select card</span>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select card: ${card.front.trim() || "image card"}`}
-                            checked={selectedCardIdSet.has(card.id)}
-                            onClick={(event) => handleCheckboxClick(card.id, event)}
-                            onChange={() => undefined}
-                            className="h-[1.1rem] w-[1.1rem] accent-[var(--color-accent)]"
-                          />
-                        </label>
-                        <CardActionsMenu
-                          deleting={editing.rows.isDeleting(card.id)}
-                          disabled={editing.rows.isDeleting(card.id)}
-                          onEdit={() => editing.start(card)}
-                          onDelete={() => editing.deletion.request(card.id)}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </section>
+                  card={card}
+                  topicNamesById={topicNamesById}
+                  selected={bulk.selection.idSet.has(card.id)}
+                  deleting={editing.rows.isDeleting(card.id)}
+                  onSelectClick={(event) => bulk.selection.handleCheckboxClick(card.id, event)}
+                  onPreview={() => editing.preview.open(card.id)}
+                  onEdit={() => editing.start(card)}
+                  onDelete={() => editing.deletion.request(card.id)}
+                />
               ))}
             </div>
           )}

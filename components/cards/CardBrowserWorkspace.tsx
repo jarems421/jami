@@ -177,6 +177,7 @@ export default function CardBrowserWorkspace({
           <CardGrid
             cards={browser.results.visibleCards}
             deckNamesById={deckNamesById}
+            topicNamesById={topicNamesById}
             browser={browser}
             bulk={bulk}
             editing={editing}
