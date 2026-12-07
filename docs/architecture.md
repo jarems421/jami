@@ -106,6 +106,13 @@ controllers' return objects. Make those stable before moving the effects.
   reads or writes only under `users/{uid}` for the uid it returns. Routes use
   the Admin SDK, which goes past the Firestore rules, so this check is the
   gate.
+- Sign-in lives in the browser's storage, which Safari empties after a week
+  away, so the server also keeps it as a two-week Firebase session cookie
+  (`app/api/auth/session`, `lib/auth/server-session.ts`). The app renews it
+  daily while open; when the browser has forgotten the student, the auth
+  listener trades it for a custom token once per page load. Signing out
+  clears it, and account deletion does not accept a sign-in restored this way
+  as recent.
 - What a student sees in an error is worded for them. Storage paths, bucket
   names and provider messages are logged, never returned.
 - Cron routes check `CRON_SECRET` in constant time and fail closed

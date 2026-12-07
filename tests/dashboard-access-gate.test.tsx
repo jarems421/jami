@@ -20,6 +20,11 @@ vi.mock("@/services/auth/auth-listener", () => ({
   },
 }));
 
+const keepServerSession = vi.fn();
+vi.mock("@/services/auth/server-session", () => ({
+  keepServerSession: (user: unknown) => keepServerSession(user),
+}));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, push: vi.fn(), prefetch: vi.fn() }),
   // The gate notes where the student is, so a relaunch can return them there.
@@ -89,6 +94,8 @@ describe("DashboardAccessGate", () => {
     });
     expect(protectedContent()).not.toBeNull();
     expect(replace).not.toHaveBeenCalled();
+    // So a browser that later forgets them can be signed back in.
+    expect(keepServerSession).toHaveBeenCalledWith({ uid: "user-1" });
   });
 
   it("sends a signed-out visitor away rather than rendering", () => {

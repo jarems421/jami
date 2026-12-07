@@ -27,7 +27,10 @@ scroll sideways.** Long equations must scroll inside their own box.
    without a console error or a Firebase permission error.
 3. Install the app (PWA), open it from the home screen while signed in, and
    confirm it reaches Today.
-4. On an account with thousands of cards, open Cards, Progress, Topics and
+4. Staying signed in when the browser forgets: signed in, delete the site's
+   local storage and IndexedDB in devtools (leave cookies), and reload. Jami
+   opens signed in. Sign out, then reload: it stays signed out.
+5. On an account with thousands of cards, open Cards, Progress, Topics and
    Learn twice. The second visit draws at once from the device copy and
    redraws when the server's set arrives. Edit a card, then reload: the edit
    is never shown undone. On Learn's second visit, tap Start Daily Review at

@@ -7,6 +7,7 @@ import InAppNotice from "@/components/layout/InAppNotice";
 import TabBar from "@/components/layout/TabBar";
 import TopicMigrationGate from "@/components/topics/TopicMigrationGate";
 import { listenToAuth } from "@/services/auth/auth-listener";
+import { keepServerSession } from "@/services/auth/server-session";
 import UserProvider from "@/components/providers/UserProvider";
 import {
   readSidebarHiddenPreference,
@@ -38,6 +39,11 @@ function AuthenticatedDashboard({
   useEffect(() => {
     void syncNotificationTimeZone(user.uid);
   }, [user.uid]);
+
+  // The server keeps a copy of the sign-in for when the browser forgets it.
+  useEffect(() => {
+    void keepServerSession(user);
+  }, [user]);
 
   const handleSidebarHiddenChange = (hidden: boolean) => {
     setSidebarHidden(hidden);

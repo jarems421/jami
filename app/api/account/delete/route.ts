@@ -57,7 +57,12 @@ export async function DELETE(request: NextRequest) {
   try {
     const decoded = await getAdminAuth().verifyIdToken(token, true);
     uid = decoded.uid;
-    if (!hasRecentAuthentication(decoded.auth_time)) {
+    // A sign-in restored from the server's session cookie is fresh but proves
+    // nothing new, so it still has to be confirmed with the student's own.
+    if (
+      !hasRecentAuthentication(decoded.auth_time) ||
+      decoded.firebase?.sign_in_provider === "custom"
+    ) {
       return json(
         {
           error: "Sign in again before deleting your account.",

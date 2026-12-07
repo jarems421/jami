@@ -3,13 +3,11 @@ import {
   EmailAuthProvider,
   GoogleAuthProvider,
   applyActionCode,
-  browserLocalPersistence,
   confirmPasswordReset,
   getRedirectResult,
   verifyPasswordResetCode,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
-  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -24,6 +22,8 @@ import { getAuthErrorCode, getFriendlyAuthError } from "@/lib/auth/errors";
 import { getPasswordRequirementMessage } from "@/lib/auth/password-strength";
 import { writePhotoBackground } from "@/lib/app/photo-background";
 import { applyAppearanceToDevice, DEFAULT_APPEARANCE } from "@/lib/app/appearance";
+import { initAuth } from "@/services/auth/init";
+import { endServerSession } from "@/services/auth/server-session";
 import { clearDeviceCopies } from "@/services/cache/device-store";
 import { clearStoredStudyActions } from "@/services/learning/study-actions";
 import { clearStoredTodayRevisionPlans } from "@/services/planning/revision-plans";
@@ -70,32 +70,7 @@ function isStandaloneAppWindow() {
   );
 }
 
-export function createRetryableInitializer(initialize: () => Promise<void>) {
-  let initializationPromise: Promise<void> | null = null;
-
-  return async () => {
-    if (!initializationPromise) {
-      initializationPromise = initialize();
-    }
-
-    try {
-      await initializationPromise;
-    } catch (error) {
-      // Allow retries after transient/local-storage failures.
-      initializationPromise = null;
-      throw error;
-    }
-  };
-}
-
-const ensureAuthInitialized = createRetryableInitializer(() =>
-  setPersistence(auth, browserLocalPersistence)
-);
-
-// Ensure session persists
-export const initAuth = async () => {
-  await ensureAuthInitialized();
-};
+export { createRetryableInitializer, initAuth } from "@/services/auth/init";
 
 // Google sign-in — use the popup flow everywhere. Redirect auth relies on
 // cross-origin helper storage unless it is proxied through the app's origin,
@@ -127,6 +102,7 @@ export const handleGoogleRedirectResult = async () => {
 
 // Logout
 export const logout = async () => {
+  await endServerSession();
   await signOut(auth);
   // The photo background and the look are this account's. On a shared device
   // the next person to sign in should not open on them.
@@ -421,6 +397,7 @@ export async function deleteAccount(
     throw new AccountDeletionError(code, message);
   }
 
+  await endServerSession();
   await signOut(auth).catch(() => {
     // The server has already deleted the account; local auth cleanup is best-effort.
   });

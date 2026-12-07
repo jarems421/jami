@@ -70,6 +70,18 @@ describe("DELETE /api/account/delete", () => {
     expect(routeMocks.deleteAccountWithAdmin).not.toHaveBeenCalled();
   });
 
+  it("does not count a sign-in restored from the session cookie as recent proof", async () => {
+    routeMocks.verifyIdToken.mockResolvedValue({
+      uid: "user-a",
+      auth_time: Math.floor(Date.now() / 1_000),
+      firebase: { sign_in_provider: "custom" },
+    });
+    const { DELETE } = await import("@/app/api/account/delete/route");
+    const response = await DELETE(createRequest({ token: "restored-token" }));
+
+    expect(response.status).toBe(409);
+    expect(routeMocks.deleteAccountWithAdmin).not.toHaveBeenCalled();
+  });
 
   it("deletes only the uid verified from the recent Firebase token", async () => {
     routeMocks.verifyIdToken.mockResolvedValue({
