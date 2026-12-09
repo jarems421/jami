@@ -130,7 +130,10 @@ scroll sideways.** Long equations must scroll inside their own box.
    AI drafts joins a deck until it is accepted.
 5. On a deck's page and on Cards, each card shows its Topics. Select cards on a
    deck's page and move them to another deck: they leave this deck and appear
-   in the other, with their review history.
+   in the other, with their review history. Try one card, a whole Topic picked
+   from "Select a Topic…", and "Select all" on a deck of several hundred cards;
+   "Deselect all" empties the selection. On Cards, "Select all" takes every
+   matching card, including ones not yet shown.
 
 ## 4. Practice and generated papers
 

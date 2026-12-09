@@ -86,9 +86,13 @@ service cloud.firestore {
       allow read: if canReadOwnedData(resource.data);
       allow create: if isOwnedByRequestAuth(request.resource.data) &&
         deckExistsAndIsOwned(request.resource.data.deckId);
+      // A card may move to another deck, but only to one the student owns.
       allow update: if isOwnedByRequestAuth(resource.data) &&
         isOwnedByRequestAuth(request.resource.data) &&
-        request.resource.data.deckId == resource.data.deckId;
+        (
+          request.resource.data.deckId == resource.data.deckId ||
+          deckExistsAndIsOwned(request.resource.data.deckId)
+        );
       allow delete: if isOwnedByRequestAuth(resource.data);
     }
 

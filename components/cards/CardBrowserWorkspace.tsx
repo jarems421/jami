@@ -65,10 +65,15 @@ export default function CardBrowserWorkspace({
 }: CardBrowserWorkspaceProps) {
   const { cards, decks, folders, sources, topics } = data;
   const browser = useCardBrowser({ cards, decks, topics });
+  // Select all reaches every matching card, not only the page shown so far.
+  const selectableCards = browser.results.showingFilteredResults
+    ? browser.results.matchingCards
+    : cards;
   const bulk = useCardBulkActions({
     cards,
     setCards,
     visibleCardIds: browser.results.visibleCardIds,
+    selectableCards,
     selectedCardIds,
     setSelectedCardIds,
     topicSelectionResetKey: bulkTopicResetKey,
@@ -168,7 +173,7 @@ export default function CardBrowserWorkspace({
         <>
           <CardBulkActions
             userId={userId}
-            visibleCount={browser.results.visibleCards.length}
+            selectableCards={selectableCards}
             decks={decks}
             topics={topics}
             onTopicsChange={setTopics}

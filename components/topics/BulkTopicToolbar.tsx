@@ -7,31 +7,25 @@ import { Button } from "@/components/ui";
 type BulkTopicToolbarProps = {
   userId: string;
   selectedCount: number;
-  visibleCount: number;
   topicIds: string[];
   topics: Topic[];
   maxTopicsToAdd: number;
   disabled?: boolean;
-  onSelectAll: () => void;
   onTopicIdsChange: (topicIds: string[]) => void;
   onTopicsChange: (topics: Topic[]) => void;
   onApply: () => void;
-  onClearSelection: () => void;
 };
 
 export default function BulkTopicToolbar({
   userId,
   selectedCount,
-  visibleCount,
   topicIds,
   topics,
   maxTopicsToAdd,
   disabled = false,
-  onSelectAll,
   onTopicIdsChange,
   onTopicsChange,
   onApply,
-  onClearSelection,
 }: BulkTopicToolbarProps) {
   if (selectedCount < 2) return null;
 
@@ -63,12 +57,6 @@ export default function BulkTopicToolbar({
           </div>
         </div>
         <div className="grid shrink-0 gap-2 sm:flex sm:flex-wrap">
-          <Button type="button" size="sm" variant="ghost" disabled={disabled || visibleCount === 0} onClick={onSelectAll}>
-            Select visible
-          </Button>
-          <Button type="button" size="sm" variant="ghost" disabled={disabled || selectedCount === 0} onClick={onClearSelection}>
-            Clear selection
-          </Button>
           <Button type="button" size="sm" variant="secondary" disabled={disabled || topicIds.length === 0 || overCapacity} onClick={onApply}>
             Apply Topics
           </Button>

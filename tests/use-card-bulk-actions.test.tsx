@@ -56,6 +56,7 @@ function Harness({ resetKey = 0 }: { resetKey?: number }) {
     cards,
     setCards,
     visibleCardIds: cards.map((item) => item.id),
+    selectableCards: cards,
     selectedCardIds,
     setSelectedCardIds,
     topicSelectionResetKey: resetKey,
@@ -120,7 +121,7 @@ describe("useCardBulkActions", () => {
     );
     expect(renderedCards.every((item) => item.deckId === "deck-2")).toBe(true);
 
-    act(() => bulk.selection.selectVisible());
+    act(() => bulk.selection.selectAll());
     act(() => bulk.deletion.setPending(true));
     await act(async () => bulk.deletion.confirm());
 
@@ -128,6 +129,19 @@ describe("useCardBulkActions", () => {
     expect(renderedCards).toEqual([]);
     expect(renderedSelectedIds).toEqual([]);
     expect(bulk.deletion.pending).toBe(false);
+  });
+
+  it("selects every card in a Topic, or with no Topic, and clears", () => {
+    render();
+    act(() => bulk.selection.clear());
+    expect(renderedSelectedIds).toEqual([]);
+
+    act(() => bulk.selection.selectTopic(null));
+    expect(renderedSelectedIds).toEqual(["card-1", "card-2"]);
+
+    act(() => bulk.selection.clear());
+    act(() => bulk.selection.selectTopic("topic-1"));
+    expect(renderedSelectedIds).toEqual([]);
   });
 
   it("resets a prepared Topic choice when imported cards replace selection", () => {

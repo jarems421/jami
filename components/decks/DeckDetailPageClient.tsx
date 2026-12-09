@@ -242,6 +242,7 @@ export default function DeckDetailPageClient() {
     cards,
     setCards: setCardsInThisDeck,
     visibleCardIds,
+    selectableCards: filteredCards,
     selectedCardIds,
     setSelectedCardIds,
     topicSelectionResetKey: bulkTopicResetKey,
@@ -432,7 +433,7 @@ export default function DeckDetailPageClient() {
           />
           <CardBulkActions
             userId={user.uid}
-            visibleCount={filteredCards.length}
+            selectableCards={filteredCards}
             decks={otherDecks}
             topics={topics}
             onTopicsChange={setTopics}

@@ -86,6 +86,24 @@ async function renderPage() {
   await vi.waitFor(() => expect(container.textContent).toContain("Rates of reaction"));
 }
 
+function destinationSelect() {
+  return [...container.querySelectorAll("select")].find(
+    (select) => select.options[0]?.textContent === "Choose destination deck"
+  );
+}
+
+function button(text: string) {
+  return [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === text);
+}
+
+async function choose(select: HTMLSelectElement | undefined | null, value: string) {
+  await act(async () => {
+    if (!select) return;
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
 function checkbox(front: string) {
   return container.querySelector<HTMLInputElement>(`input[aria-label="Select card: ${front}"]`);
 }
@@ -126,25 +144,60 @@ describe("deck page", () => {
     await act(async () => {
       checkbox("Rates of reaction")?.click();
     });
-    const select = container.querySelector("select");
+    const select = destinationSelect();
     const destinations = [...(select?.options ?? [])].map((option) => option.textContent);
     // Not this deck: moving a card to where it already is would do nothing.
     expect(destinations).toEqual(["Choose destination deck", "Chemistry"]);
 
+    await choose(select, "deck-chem");
     await act(async () => {
-      if (!select) return;
-      select.value = "deck-chem";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    const move = [...container.querySelectorAll("button")].find((button) => button.textContent === "Move");
-    await act(async () => {
-      move?.click();
+      button("Move 1 card")?.click();
     });
 
     expect(mocks.moveCardsToDeck).toHaveBeenCalledWith(["card-rate"], "deck-chem");
     expect(checkbox("Rates of reaction")).toBeNull();
     expect(checkbox("What is a cell?")).not.toBeNull();
     expect(container.textContent).toContain("Moved 1 card.");
+  });
+
+  it("selects a whole Topic, or every card, and moves them together", async () => {
+    mocks.getCardsForDeck.mockResolvedValue([
+      card("card-cell", "What is a cell?", ["cells"]),
+      card("card-nucleus", "What does the nucleus do?", ["cells"]),
+      card("card-rate", "Rates of reaction", ["kinetics"]),
+      card("card-loose", "Loose card", []),
+    ]);
+    await renderPage();
+
+    const topicSelect = container.querySelector<HTMLSelectElement>(
+      'select[aria-label="Select the cards in a Topic"]'
+    );
+    expect([...(topicSelect?.options ?? [])].map((option) => option.textContent)).toEqual([
+      "Select a Topic…",
+      "Cells (2)",
+      "Kinetics (1)",
+      "No Topic (1)",
+    ]);
+
+    await choose(topicSelect, "cells");
+    expect(checkbox("What is a cell?")?.checked).toBe(true);
+    expect(checkbox("What does the nucleus do?")?.checked).toBe(true);
+    expect(checkbox("Rates of reaction")?.checked).toBe(false);
+    expect(container.textContent).toContain("2 cards selected");
+
+    await act(async () => button("Deselect all")?.click());
+    expect(container.textContent).toContain("Select cards to move or delete");
+
+    await act(async () => button("Select all 4")?.click());
+    expect(container.textContent).toContain("4 cards selected");
+    await choose(destinationSelect(), "deck-chem");
+    await act(async () => button("Move 4 cards")?.click());
+
+    expect(mocks.moveCardsToDeck).toHaveBeenCalledWith(
+      ["card-cell", "card-nucleus", "card-rate", "card-loose"],
+      "deck-chem"
+    );
+    expect(container.textContent).toContain("Moved 4 cards.");
   });
 
   it("says so when there is no other deck to move into", async () => {
@@ -154,7 +207,7 @@ describe("deck page", () => {
     await act(async () => {
       checkbox("Rates of reaction")?.click();
     });
-    expect(container.querySelector("select")).toBeNull();
+    expect(destinationSelect()).toBeUndefined();
     expect(container.textContent).toContain("Make another deck to move cards into it.");
   });
 });

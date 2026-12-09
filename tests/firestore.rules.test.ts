@@ -18,6 +18,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 
 const rootDir = fileURLToPath(new URL("..", import.meta.url));
@@ -463,6 +464,51 @@ describe("Firestore security rules", () => {
         createdAt: 1,
       })
     );
+  });
+
+  it("lets a student move cards between their own decks, never into another's", async () => {
+    await seedData();
+
+    const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+
+    await assertSucceeds(
+      updateDoc(doc(aliceDb, "cards", "alice-card"), {
+        deckId: LEGACY_ALICE_DECK_ID,
+      })
+    );
+    await assertSucceeds(
+      updateDoc(doc(aliceDb, "cards", "alice-card"), { deckId: ALICE_DECK_ID })
+    );
+    await assertFails(
+      updateDoc(doc(aliceDb, "cards", "alice-card"), { deckId: BOB_DECK_ID })
+    );
+    await assertFails(
+      updateDoc(doc(aliceDb, "cards", "alice-card"), { deckId: "no-such-deck" })
+    );
+
+    // A whole write batch of cards moves at once, as the bulk move sends it.
+    const cardIds = Array.from({ length: 450 }, (_, index) => `bulk-${index}`);
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const adminDb = context.firestore();
+      await Promise.all(
+        cardIds.map((cardId) =>
+          setDoc(doc(adminDb, "cards", cardId), {
+            deckId: ALICE_DECK_ID,
+            userId: ALICE,
+            front: "Question",
+            back: "Answer",
+            createdAt: 1,
+          })
+        )
+      );
+    });
+    const batch = writeBatch(aliceDb);
+    for (const cardId of cardIds) {
+      batch.update(doc(aliceDb, "cards", cardId), {
+        deckId: LEGACY_ALICE_DECK_ID,
+      });
+    }
+    await assertSucceeds(batch.commit());
   });
 
   it("restricts nested user deck metadata to the caller and matching owned deck", async () => {

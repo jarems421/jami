@@ -25,10 +25,10 @@ function Harness({ initial }: { initial: Card[] }) {
   const [cards, setCards] = useState(initial);
   const [selected, setSelected] = useState(initial.map(({ id }) => id));
   const bulk = useCardBulkActions({
-    cards, setCards, visibleCardIds: cards.map(({ id }) => id), selectedCardIds: selected,
+    cards, setCards, visibleCardIds: cards.map(({ id }) => id), selectableCards: cards, selectedCardIds: selected,
     setSelectedCardIds: setSelected, topicSelectionResetKey: 0, feedback,
   });
-  return <CardBulkActions userId="student" visibleCount={cards.length} decks={[]} topics={[topic]} onTopicsChange={() => undefined} bulk={bulk} />;
+  return <CardBulkActions userId="student" selectableCards={cards} decks={[]} topics={[topic]} onTopicsChange={() => undefined} bulk={bulk} />;
 }
 
 const card = (id: string, extra: Partial<Card> = {}) =>

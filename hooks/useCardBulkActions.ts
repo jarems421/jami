@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useMultiSelect } from "@/hooks/useMultiSelect";
+import { addIdsToSelection } from "@/lib/app/multi-select";
 import { getBulkTopicCapacity } from "@/lib/material/topic-management";
 import { MAX_LINKED_TOPICS } from "@/lib/material/topics";
 import type { Card } from "@/lib/study/cards";
@@ -30,6 +31,8 @@ type UseCardBulkActionsOptions = {
   cards: Card[];
   setCards: Dispatch<SetStateAction<Card[]>>;
   visibleCardIds: string[];
+  /** Every card the page's search and filters match, shown or not. */
+  selectableCards: Card[];
   selectedCardIds: string[];
   setSelectedCardIds: Dispatch<SetStateAction<string[]>>;
   topicSelectionResetKey: number;
@@ -40,7 +43,9 @@ export type CardBulkActionsController = {
   selection: {
     ids: string[];
     idSet: Set<string>;
-    selectVisible: () => void;
+    selectAll: () => void;
+    /** Adds the selectable cards with this Topic, or with none when null. */
+    selectTopic: (topicId: string | null) => void;
     clear: () => void;
     remove: (cardId: string) => void;
     handleCheckboxClick: ReturnType<
@@ -74,6 +79,7 @@ export function useCardBulkActions({
   cards,
   setCards,
   visibleCardIds,
+  selectableCards,
   selectedCardIds,
   setSelectedCardIds,
   topicSelectionResetKey,
@@ -122,6 +128,26 @@ export function useCardBulkActions({
   const bulkTopicCapacity = useMemo(
     () => getBulkTopicCapacity(selectedCards),
     [selectedCards]
+  );
+
+  const selectAll = useCallback(() => {
+    setSelectedCardIds((current) =>
+      addIdsToSelection(current, selectableCards.map((card) => card.id))
+    );
+  }, [selectableCards, setSelectedCardIds]);
+
+  const selectTopic = useCallback(
+    (topicId: string | null) => {
+      const ids = selectableCards
+        .filter((card) =>
+          topicId === null
+            ? (card.topicIds ?? []).length === 0
+            : (card.topicIds ?? []).includes(topicId)
+        )
+        .map((card) => card.id);
+      setSelectedCardIds((current) => addIdsToSelection(current, ids));
+    },
+    [selectableCards, setSelectedCardIds]
   );
 
   const removeFromSelection = useCallback(
@@ -282,7 +308,8 @@ export function useCardBulkActions({
     selection: {
       ids: selectedCardIds,
       idSet: multiSelect.selectedIdSet,
-      selectVisible: multiSelect.selectVisible,
+      selectAll,
+      selectTopic,
       clear: multiSelect.clearSelection,
       remove: removeFromSelection,
       handleCheckboxClick: multiSelect.handleCheckboxClick,
