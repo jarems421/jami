@@ -39,6 +39,8 @@ export type OcclusionShape = {
   y: number;
   width: number;
   height: number;
+  /** Clockwise degrees about the box centre in picture pixels. Absent means level. */
+  rotation?: number;
   points?: OcclusionPoint[];
 };
 
@@ -224,6 +226,9 @@ export function clampShape(shape: OcclusionShape): OcclusionShape {
     x: round(clamp(shape.x, 0, 1 - width)),
     y: round(clamp(shape.y, 0, 1 - height)),
     width: round(width),
+    ...(shape.rotation && isFiniteNumber(shape.rotation)
+      ? { rotation: clamp(shape.rotation, -180, 180) }
+      : {}),
     height: round(height),
     ...(shape.kind === "polygon" && shape.points
       ? { points: shape.points.slice(0, MAX_POLYGON_POINTS).map(clampPoint) }
@@ -256,15 +261,16 @@ function normalizeShape(value: unknown): OcclusionShape | null {
   if (!numbers.every(isFiniteNumber)) return null;
   const [x, y, width, height] = numbers as number[];
   if (width <= 0 || height <= 0) return null;
+  const rotation = isFiniteNumber(input.rotation) ? input.rotation : 0;
   if (input.kind === "polygon") {
     const points = Array.isArray(input.points)
       ? input.points.map(normalizePoint).filter((point): point is OcclusionPoint => Boolean(point))
       : [];
     // An outline needs three corners to enclose anything.
     if (points.length < 3) return null;
-    return clampShape({ kind: "polygon", x, y, width, height, points });
+    return clampShape({ kind: "polygon", x, y, width, height, rotation, points });
   }
-  return clampShape({ kind: input.kind === "ellipse" ? "ellipse" : "rect", x, y, width, height });
+  return clampShape({ kind: input.kind === "ellipse" ? "ellipse" : "rect", x, y, width, height, rotation });
 }
 
 function normalizeText(value: unknown, maxLength: number) {

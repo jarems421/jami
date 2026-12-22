@@ -138,14 +138,15 @@ export function parseDetectedLabels(raw: string): DetectedLabel[] {
 export function labelsFromDetections(
   detections: readonly DetectedLabel[],
   existing: readonly OcclusionLabel[],
-  newId: () => string
+  newId: () => string,
+  aspect = 1
 ): OcclusionLabel[] {
   const covered = existing.flatMap((label) => label.shapes);
   const labels: OcclusionLabel[] = [];
   for (const detection of detections) {
     const centre = { x: detection.x + detection.width / 2, y: detection.y + detection.height / 2 };
     const taken = covered.some(
-      (shape) => shapeContainsPoint(shape, centre) || overlapRatio(shape, detection) > 0.3
+      (shape) => shapeContainsPoint(shape, centre, aspect) || (!shape.rotation && overlapRatio(shape, detection) > 0.3)
     );
     if (taken) continue;
     const shape = clampShape({ kind: "rect", ...detection });

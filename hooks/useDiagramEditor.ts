@@ -318,7 +318,7 @@ export function useDiagramEditor({
       const detections = await detectDiagramLabels(
         picture.kind === "new" ? { kind: "file", file: picture.file } : { kind: "stored", storagePath: picture.image.storagePath }
       );
-      const found = labelsFromDetections(detections, labels, newId).slice(0, MAX_DIAGRAM_LABELS - labels.length);
+      const found = labelsFromDetections(detections, labels, newId, picture.width / picture.height).slice(0, MAX_DIAGRAM_LABELS - labels.length);
       if (found.length === 0) {
         setNotice(
           detections.length === 0

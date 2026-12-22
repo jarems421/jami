@@ -36,11 +36,14 @@ one"), and switch either way later.
      there, which is the way on a phone. Each row in the label list also has a
      line button that picks up this tool for that label, or removes its line.
      The line's end and middle have handles; dragging the middle bends it.
-   - **Move**: drag a box to move it. Dragging empty picture pans when zoomed.
-   - The selected box has corner handles in every tool.
+   - Drag a box to move it in any tool except Line.
+   - The selected box has corner handles in every tool. Use **Rotate** in its
+     label row to turn the box and its name together. Negative angles slope up
+     to the right. **Reset** returns it to horizontal. Each shape stores its
+     own optional clockwise angle in degrees.
    - Undo and redo cover boxes, label text, lines, groups and found labels. A
      drag undoes in one step, and so does typing one label.
-   - Keyboard: B, O, F and V switch tools, and L picks up the Line tool when
+   - Keyboard: B, O and F switch tools, and L picks up the Line tool when
      naming parts. Arrows nudge the selected box
      (hold Shift to move further). Delete removes it. Esc deselects.
      Ctrl/Cmd+Z undoes, and Shift+Ctrl/Cmd+Z or Ctrl+Y redoes. +, - and 0 zoom.

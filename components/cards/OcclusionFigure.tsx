@@ -17,12 +17,13 @@ import {
   type OcclusionShape,
   occlusionCoverClass,
 } from "@/lib/study/image-occlusion";
-import { getPointerLine } from "@/lib/study/image-occlusion-geometry";
+import { getPointerLine, rotateShapePoint } from "@/lib/study/image-occlusion-geometry";
 
 const percent = (value: number) => `${value * 100}%`;
 
 export function occlusionShapeStyle(shape: OcclusionShape): CSSProperties {
   return {
+    transform: shape.rotation ? `rotate(${shape.rotation}deg)` : undefined,
     left: percent(shape.x),
     top: percent(shape.y),
     width: percent(shape.width),
@@ -49,9 +50,18 @@ export function OcclusionPolygon({ shape }: { shape: OcclusionShape }) {
  * Where a label's name goes: under its box, or over it near the bottom edge,
  * and pulled in at the sides so it never hangs off the picture.
  */
-export function occlusionChipStyle(shape: OcclusionShape): CSSProperties {
+export function occlusionChipStyle(shape: OcclusionShape, aspect: number): CSSProperties {
   const centre = shape.x + shape.width / 2;
   const below = shape.y + shape.height <= 0.85;
+  if (shape.rotation) {
+    const anchor = rotateShapePoint(shape, { x: centre, y: below ? shape.y + shape.height : shape.y }, aspect);
+    return {
+      left: percent(anchor.x),
+      top: percent(anchor.y),
+      transformOrigin: below ? "50% 0%" : "50% 100%",
+      transform: `translate(-50%, ${below ? "0%" : "-100%"}) rotate(${shape.rotation}deg) translateY(${below ? 4 : -4}px)`,
+    };
+  }
   const horizontal =
     centre < 0.15
       ? { left: percent(shape.x), x: "0%" }
@@ -167,12 +177,14 @@ const BOX_CLASSES: Record<NonNullable<OcclusionMaskDrawing["box"]>, string> = {
  */
 function MaskView({
   mask,
+  aspect,
   drawing,
   compact,
   tint,
   onActivate,
 }: {
   mask: OcclusionMask;
+  aspect: number;
   drawing: OcclusionMaskDrawing;
   compact: boolean;
   tint?: CardStrength;
@@ -236,7 +248,7 @@ function MaskView({
         )
       )}
       {beside && first ? (
-        <span aria-hidden="true" className={`pointer-events-none absolute z-10 ${chipClass}`} style={occlusionChipStyle(first)}>
+        <span aria-hidden="true" className={`pointer-events-none absolute z-10 ${chipClass}`} style={occlusionChipStyle(first, aspect)}>
           {beside}
         </span>
       ) : null}
@@ -349,6 +361,7 @@ export function OcclusionPicture({
         <MaskView
           key={mask.label.id}
           mask={mask}
+          aspect={aspect}
           drawing={drawings[position]}
           compact={compact}
           tint={tintByLabelId?.get(mask.label.id)}

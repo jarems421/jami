@@ -23,6 +23,7 @@ import {
   moveShape,
   polygonShapeFromPath,
   resizeShape,
+  rotateShapePoint,
   shapeContainsPoint,
   shapeFromPoints,
   type ResizeHandle,
@@ -169,7 +170,7 @@ export default function DiagramCanvas({
     const start = toPoint(event);
     const startClient = { x: event.clientX, y: event.clientY };
     if (tool === "pointer") {
-      const startedOn = findShapeAt(labels, start);
+      const startedOn = findShapeAt(labels, start, aspect);
       const labelId = startedOn?.labelId ?? selection?.labelId;
       // Nothing to draw a line from: the editor's hint says to pick a box.
       if (!labelId) return;
@@ -221,7 +222,7 @@ export default function DiagramCanvas({
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     const point = toPoint(event);
     if (gesture.kind === "resize") {
-      onChangeShape(gesture.labelId, gesture.shapeIndex, resizeShape(gesture.origin, gesture.handle, point), gesture.gestureId);
+      onChangeShape(gesture.labelId, gesture.shapeIndex, resizeShape(gesture.origin, gesture.handle, point, aspect), gesture.gestureId);
       return;
     }
     if (gesture.kind === "tip") {
@@ -259,7 +260,7 @@ export default function DiagramCanvas({
     const label = labels.find((entry) => entry.id === gesture.labelId);
     if (!label) return;
     // A tap on a box picks that box; so does ending a line inside the box it came from.
-    const endedInOwnBox = label.shapes.some((shape) => shapeContainsPoint(shape, point));
+    const endedInOwnBox = label.shapes.some((shape) => shapeContainsPoint(shape, point, aspect));
     if ((gesture.startedOn && !gesture.dragging) || endedInOwnBox) {
       onSelect(gesture.startedOn ?? { labelId: label.id, shapeIndex: 0 });
       return;
@@ -288,7 +289,7 @@ export default function DiagramCanvas({
         return;
       }
       // A tap, or a scribble too small to be an outline: pick what is under it.
-      const hit = findShapeAt(labels, gesture.path[0]);
+      const hit = findShapeAt(labels, gesture.path[0], aspect);
       if (hit) onSelect(hit);
       return;
     }
@@ -305,7 +306,7 @@ export default function DiagramCanvas({
       return;
     }
     // A tap: select what is under it, or drop a box there.
-    const hit = findShapeAt(labels, gesture.start);
+    const hit = findShapeAt(labels, gesture.start, aspect);
     if (hit) onSelect(hit);
     else onDrawShape(defaultShapeAt(kind, gesture.start, aspect), event.pointerType);
   };
@@ -397,7 +398,7 @@ export default function DiagramCanvas({
                     key={`chip:${label.id}`}
                     aria-hidden="true"
                     className="occlusion-chip pointer-events-none absolute z-10"
-                    style={occlusionChipStyle(label.shapes[0])}
+                    style={occlusionChipStyle(label.shapes[0], aspect)}
                   >
                     {label.answer.trim()}
                   </span>
@@ -431,6 +432,10 @@ export default function DiagramCanvas({
           {selection && selectedLabel?.shapes[selection.shapeIndex]
             ? HANDLES.map((handle) => {
                 const shape = selectedLabel.shapes[selection.shapeIndex];
+                const corner = rotateShapePoint(shape, {
+                  x: handle === "nw" || handle === "sw" ? shape.x : shape.x + shape.width,
+                  y: handle === "nw" || handle === "ne" ? shape.y : shape.y + shape.height,
+                }, aspect);
                 return (
                   <div
                     key={handle}
@@ -450,8 +455,8 @@ export default function DiagramCanvas({
                       handle === "nw" || handle === "se" ? "cursor-nwse-resize" : "cursor-nesw-resize"
                     }`}
                     style={{
-                      left: `${(handle === "nw" || handle === "sw" ? shape.x : shape.x + shape.width) * 100}%`,
-                      top: `${(handle === "nw" || handle === "ne" ? shape.y : shape.y + shape.height) * 100}%`,
+                      left: `${corner.x * 100}%`,
+                      top: `${corner.y * 100}%`,
                     }}
                   >
                     <span className="occlusion-handle h-3.5 w-3.5 rounded-full" />

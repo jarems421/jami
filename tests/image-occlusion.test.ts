@@ -30,6 +30,8 @@ import {
   findShapeAt,
   moveShape,
   resizeShape,
+  getPointerLine,
+  rotateShapePoint,
   shapeFromPoints,
 } from "@/lib/study/image-occlusion-geometry";
 
@@ -58,6 +60,33 @@ function diagramCard(id: string, labelId: string, source: OcclusionDiagram, extr
     ...extra,
   };
 }
+
+describe("rotated diagram labels", () => {
+  const shape = { kind: "rect" as const, x: 0.3, y: 0.45, width: 0.4, height: 0.1, rotation: -90 };
+  const labels = [{ id: "a", answer: "Heart", shapes: [shape] }];
+
+  it("keeps the angle through editing, crop and reading stored cards", () => {
+    expect(moveShape(shape, 0.1, 0).rotation).toBe(-90);
+    const cropped = cropLabels(labels, { x: 0, y: 0, width: 1, height: 1 });
+    const card = normalizeCardOcclusion({ diagram: diagram(cropped), labelId: "a" }, USER);
+    expect(card?.diagram.labels[0].shapes[0]).toEqual(shape);
+  });
+
+  it("hits the turned box and attaches its line in wide picture coordinates", () => {
+    expect(findShapeAt(labels, { x: 0.5, y: 0.2 }, 2)).toBeTruthy();
+    expect(findShapeAt(labels, { x: 0.6, y: 0.5 }, 2)).toBeNull();
+    expect(getPointerLine(shape, { x: 1, y: 0.5 }, 200, 100)?.x1).toBeCloseTo(0.525);
+  });
+
+  it("keeps the opposite corner fixed during diagonal resize", () => {
+    const tilted = { ...shape, rotation: -35 };
+    const resized = resizeShape(tilted, "se", { x: 0.8, y: 0.4 }, 2);
+    const anchor = rotateShapePoint(tilted, tilted, 2);
+    const after = rotateShapePoint(resized, resized, 2);
+    expect(after.x).toBeCloseTo(anchor.x, 4);
+    expect(after.y).toBeCloseTo(anchor.y, 4);
+  });
+});
 
 const HEART = diagram([
   label("a", "Aorta", 0.4, 0.05),

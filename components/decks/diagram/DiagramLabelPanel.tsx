@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import TopicPicker from "@/components/topics/TopicPicker";
 import { JamiTutorIcon, OptionSwitch } from "@/components/ui";
 import type { DiagramEditorController } from "@/hooks/useDiagramEditor";
@@ -52,6 +52,7 @@ function LineIcon() {
  * on a larger screen, beside it.
  */
 export default function DiagramLabelPanel({ editor, userId, topics, onTopicsChange, aiEnabled }: DiagramLabelPanelProps) {
+  const rotationGesture = useRef<string | undefined>(undefined);
   const busy = editor.saving || editor.deleting;
   const naming = editor.labelMode === "name";
   const count = editor.labels.length;
@@ -169,6 +170,9 @@ export default function DiagramLabelPanel({ editor, userId, topics, onTopicsChan
           <ol className="space-y-1.5">
             {editor.labels.map((label, index) => {
               const selected = editor.selection?.labelId === label.id;
+              const shapeIndex = editor.selection?.shapeIndex ?? 0;
+              const shape = label.shapes[shapeIndex];
+              const angle = shape?.rotation ?? 0;
               const missingName = naming && !label.answer.trim();
               /*
                * A covered label only needs a name when it already has one --
@@ -179,7 +183,7 @@ export default function DiagramLabelPanel({ editor, userId, topics, onTopicsChan
               return (
                 <li
                   key={label.id}
-                  className={`flex items-center gap-1.5 rounded-xl border p-1.5 transition duration-fast ${
+                  className={`flex flex-wrap items-center gap-1.5 rounded-xl border p-1.5 transition duration-fast ${
                     selected
                       ? "border-accent bg-[var(--color-glass-medium)]"
                       : "border-[var(--color-border)] bg-[var(--color-glass-subtle)]"
@@ -250,6 +254,38 @@ export default function DiagramLabelPanel({ editor, userId, topics, onTopicsChan
                   >
                     <TrashIcon />
                   </button>
+                  {selected && shape ? (
+                    <div className="flex w-full items-center gap-2 px-1 text-xs text-text-secondary">
+                      <span>Rotate</span>
+                      <input
+                        type="range"
+                        min={-180}
+                        max={180}
+                        value={angle}
+                        disabled={busy}
+                        aria-label={`Rotate label ${index + 1}`}
+                        aria-valuetext={`${angle} degrees`}
+                        className="h-9 min-w-0 flex-1 cursor-pointer accent-accent"
+                        onPointerDown={(event) => {
+                          rotationGesture.current = `rotate-${event.timeStamp}`;
+                        }}
+                        onLostPointerCapture={() => { rotationGesture.current = undefined; }}
+                        onKeyDown={() => { rotationGesture.current = undefined; }}
+                        onChange={(event) => editor.changeShape(
+                          label.id, shapeIndex, { ...shape, rotation: event.target.valueAsNumber }, rotationGesture.current
+                        )}
+                      />
+                      <span className="w-9 text-right tabular-nums">{angle}&deg;</span>
+                      <button
+                        type="button"
+                        className="h-9 rounded-lg px-1 font-medium text-accent disabled:opacity-50"
+                        disabled={busy || !angle}
+                        onClick={() => editor.changeShape(label.id, shapeIndex, { ...shape, rotation: 0 })}
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

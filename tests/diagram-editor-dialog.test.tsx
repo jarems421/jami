@@ -110,6 +110,36 @@ describe("starting a diagram", () => {
   });
 });
 
+it("turns the selected label, undoes a whole slider drag and resets it", async () => {
+  await openNewDiagram();
+  await act(async () => buttonWithText("It has no labels")!.click());
+  const stage = document.querySelector<HTMLElement>("[data-diagram-canvas] [aria-hidden=true]")!;
+  stage.setPointerCapture = vi.fn();
+  stage.getBoundingClientRect = () => new DOMRect(0, 0, 500, 400);
+  for (const type of ["pointerdown", "pointerup"]) {
+    await act(async () => {
+      stage.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 250, clientY: 200 }));
+    });
+  }
+  const slider = document.querySelector<HTMLInputElement>('input[aria-label="Rotate label 1"]')!;
+  const box = document.querySelector<HTMLElement>(".occlusion-edit-shape")!;
+  slider.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  for (const value of ["-15", "-35"]) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, value);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  expect(box.style.transform).toBe("rotate(-35deg)");
+  expect(slider.parentElement?.textContent).toContain("-35\u00b0");
+  await act(async () => (toolbarButton("Undo") as HTMLButtonElement).click());
+  expect(slider.value).toBe("0");
+  await act(async () => (toolbarButton("Redo") as HTMLButtonElement).click());
+  expect(slider.value).toBe("-35");
+  await act(async () => buttonWithText("Reset")!.click());
+  expect(box.style.transform).toBe("");
+});
+
 describe("the covers' colour", () => {
   it("is chosen from the toolbar and colours the editor's boxes", async () => {
     await openNewDiagram();

@@ -16,6 +16,21 @@ import {
  */
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/** Convert between the level box and the picture, rotating in pixel proportions. */
+export function rotateShapePoint(shape: OcclusionShape, point: OcclusionPoint, aspect: number, inverse = false) {
+  if (!shape.rotation) return point;
+  const angle = (shape.rotation * Math.PI / 180) * (inverse ? -1 : 1);
+  const cx = shape.x + shape.width / 2;
+  const cy = shape.y + shape.height / 2;
+  const dx = (point.x - cx) * aspect;
+  const dy = point.y - cy;
+  return {
+    x: cx + (dx * Math.cos(angle) - dy * Math.sin(angle)) / aspect,
+    y: cy + dx * Math.sin(angle) + dy * Math.cos(angle),
+  };
+}
+
 /** An outline's corners in fractions of the picture. */
 function polygonPoints(shape: OcclusionShape): OcclusionPoint[] {
   return (shape.points ?? []).map((point) => ({
@@ -58,7 +73,8 @@ export function getPointerLine(
   imageHeight: number
 ) {
   const toPixels = (point: OcclusionPoint) => ({ x: point.x * imageWidth, y: point.y * imageHeight });
-  const aim = toPixels(pointer.bend ?? pointer);
+  const aspect = imageWidth / imageHeight;
+  const aim = toPixels(rotateShapePoint(shape, pointer.bend ?? pointer, aspect, true));
   const left = shape.x * imageWidth;
   const top = shape.y * imageHeight;
   const width = shape.width * imageWidth;
@@ -92,9 +108,10 @@ export function getPointerLine(
     if (start.x === aim.x && start.y === aim.y) return null;
   }
 
+  const edge = rotateShapePoint(shape, { x: start.x / imageWidth, y: start.y / imageHeight }, aspect);
   return {
-    x1: start.x / imageWidth,
-    y1: start.y / imageHeight,
+    x1: edge.x,
+    y1: edge.y,
     ...(pointer.bend ? { bend: { x: pointer.bend.x, y: pointer.bend.y } } : {}),
     x2: pointer.x,
     y2: pointer.y,
@@ -210,17 +227,26 @@ export function moveShape(shape: OcclusionShape, dx: number, dy: number): Occlus
 export function resizeShape(
   shape: OcclusionShape,
   handle: ResizeHandle,
-  point: OcclusionPoint
+  point: OcclusionPoint,
+  aspect = 1
 ): OcclusionShape {
   const anchor = {
     x: handle === "nw" || handle === "sw" ? shape.x + shape.width : shape.x,
     y: handle === "nw" || handle === "ne" ? shape.y + shape.height : shape.y,
   };
+  if (shape.rotation) {
+    const local = rotateShapePoint(shape, point, aspect, true);
+    const centre = rotateShapePoint(shape, { x: (anchor.x + local.x) / 2, y: (anchor.y + local.y) / 2 }, aspect);
+    const width = Math.abs(local.x - anchor.x);
+    const height = Math.abs(local.y - anchor.y);
+    return clampShape({ ...shape, width, height, x: centre.x - width / 2, y: centre.y - height / 2 });
+  }
   const box = shapeFromPoints("rect", anchor, point);
   return clampShape({ ...shape, x: box.x, y: box.y, width: box.width, height: box.height });
 }
 
-export function shapeContainsPoint(shape: OcclusionShape, point: OcclusionPoint) {
+export function shapeContainsPoint(shape: OcclusionShape, target: OcclusionPoint, aspect = 1) {
+  const point = rotateShapePoint(shape, target, aspect, true);
   if (shape.kind === "ellipse") {
     const rx = shape.width / 2;
     const ry = shape.height / 2;
@@ -238,11 +264,11 @@ export function shapeContainsPoint(shape: OcclusionShape, point: OcclusionPoint)
 }
 
 /** The topmost box under a point: later boxes are drawn over earlier ones. */
-export function findShapeAt(labels: readonly OcclusionLabel[], point: OcclusionPoint) {
+export function findShapeAt(labels: readonly OcclusionLabel[], point: OcclusionPoint, aspect = 1) {
   for (let labelIndex = labels.length - 1; labelIndex >= 0; labelIndex -= 1) {
     const label = labels[labelIndex];
     for (let shapeIndex = label.shapes.length - 1; shapeIndex >= 0; shapeIndex -= 1) {
-      if (shapeContainsPoint(label.shapes[shapeIndex], point)) {
+      if (shapeContainsPoint(label.shapes[shapeIndex], point, aspect)) {
         return { labelId: label.id, shapeIndex };
       }
     }
@@ -280,7 +306,7 @@ function cropShape(shape: OcclusionShape, crop: OcclusionCrop): OcclusionShape |
     const width = Math.max(Math.max(...xs) - x, MIN_SHAPE_FRACTION);
     const height = Math.max(Math.max(...ys) - y, MIN_SHAPE_FRACTION);
     return clampShape({
-      kind: "polygon",
+      ...shape,
       x,
       y,
       width,
@@ -289,7 +315,7 @@ function cropShape(shape: OcclusionShape, crop: OcclusionCrop): OcclusionShape |
     });
   }
   return clampShape({
-    kind: shape.kind,
+    ...shape,
     x: (left - crop.x) / crop.width,
     y: (top - crop.y) / crop.height,
     width: (right - left) / crop.width,
