@@ -1,6 +1,8 @@
+import { MAX_SOURCE_FILE_SIZE } from "@/lib/material/source-files";
+
 export const VIDEO_MAX_BYTES = 500 * 1024 * 1024;
 export const VIDEO_MAX_SECONDS = 90 * 60;
-export const CARD_SOURCE_MAX_BYTES = 100 * 1024 * 1024;
+export const CARD_SOURCE_MAX_BYTES = MAX_SOURCE_FILE_SIZE;
 export const CARD_SOURCE_TEXT_MAX_LENGTH = 60_000;
 
 export type VideoCoverage = "focused" | "standard" | "thorough";

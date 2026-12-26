@@ -214,7 +214,7 @@ export default function SourceCardCreator({
           {inputKind === "file" ? (
             <FileField
               label="Study file"
-              hint="PDF, PowerPoint, Word, text or image under 100 MB. For diagrams in slides, export as PDF."
+              hint="PDF, PowerPoint, Word, text or image under 250 MB. For diagrams in slides, export as PDF."
               accept={ACCEPTED_SOURCE_FILES}
               file={file}
               disabled={busy}
